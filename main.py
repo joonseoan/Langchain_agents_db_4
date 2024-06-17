@@ -4,7 +4,7 @@ from the language model like ChatGPT.
 
 We can test chatGPT in `platform.openai.com/playground`
 
-Please find the diagram attached to find out
+**** Please find the diagram ***** attached to find out
 how the ChatGPT and our app use DB.
 
 First, what we need to do is that
@@ -49,8 +49,40 @@ Our App [Requesting]
   
   messages = [
     {"role": "user", "content":"How many open orders are there?"}
-  ]
+  ],
+  
+  # GhatGPT will collect this function tool from out app, and then this tool is going to be used to
+  # answer the question.
+
+  # BTW, we are not going to build this object manually, instead we will depend upon LangChain.
+  # As you can see `Tool` is from LangChain
+
+  tool = Tool.from_function(
+    name="execute_a_query",
+    description="run a sqlite query",
+    func=run_query
+  )
+  
+  # Behind this scene, LangChain automatically convert this `tool` above to this kind of function 
+  # description objects (Serialized) below.
+  # Then, this `tool` serialized definition will be sent to ChatGPT as a part of `User Prompt`
+  # or questions. In this file we are using User Prompt below to send this serialized tool to ChatGPT
+
+  {
+      "name": "execute_a_query",
+      "description": "Run a sql query",
+      "parameter" : {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+        },
+      },
+    },
+  },
+
   functions = [
+    # serialized object from `tool` in our app
     {
       "name": "run_query",
       "description": "Run a sql query. Returns the result",
@@ -75,14 +107,14 @@ ChatGPT [Responding]
     "function_call: {
       "name": "run_query",
       "arguments": {
+        # We will use this query in our app function.
         "query": "SELECT COUNT(*) FROM orders'"
       }
     }
   }
 }
 
-Our App [Requesting]  
-
+Our App will have the answer  
   messages = [
     {"role": "user", "content":"How many open orders are there?"},
     {
@@ -101,4 +133,42 @@ Our App [Requesting]
   ]
 """
 
+from langchain.chat_models import ChatOpenAI
+from langchain.prompts import (
+  ChatPromptTemplate,
+  HumanMessagePromptTemplate,
+  MessagesPlaceholder,
+)
+from langchain.agents import OpenAIFunctionsAgent, AgentExecutor
+from dotenv import load_dotenv
+from tools.sql import run_query_tool
 
+load_dotenv()
+chat = ChatOpenAI()
+
+prompt = ChatPromptTemplate(
+  messages=[
+    # "{}" is going to be assumed input variable.
+    HumanMessagePromptTemplate.from_template("{input}"),
+    # Next week!!! review Human MessagePrompt and MessagePlaceHolder ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    # taking in it input variable and then explode or expand into a new list of messages
+    MessagesPlaceholder(variable_name="agent_scratchpad")
+  ]
+)
+
+tools = [run_query_tool]
+
+agent = OpenAIFunctionsAgent(
+  llm=chat,
+  prompt=prompt,
+  tools=tools
+)
+
+agent_executor = AgentExecutor(
+  agent=agent,
+  # We can see some output
+  verbose=True,
+  tools=tools,
+)
+
+agent_executor("How many users are in the database?")
