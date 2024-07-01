@@ -29,11 +29,11 @@ Accepts an argument of a sql query as a string
 to use a tool always respond with the following format:
 
 {
-  "name": <name of tool to use>,
-  "argument": <argument to pass to the tool>
+  "name": <name of tool to use>, # typ of db
+  "argument": <argument to pass to the tool> # sql query
 }
 
-How many open orders do we have?
+User question: how many open orders do we have?
 """
 
 """
@@ -41,17 +41,14 @@ How many open orders do we have?
 
 Our App [Requesting]                        
 - Sending a list of messages
-- Each message has a role and an amount
-  of contents
-- Particularly, we are sending the request
-  to chatGPT, it contains a function
-
+- Each message has a role (user) and an amount of contents
+- Particularly, we are sending the request to chatGPT, it contains a function
   
   messages = [
     {"role": "user", "content":"How many open orders are there?"}
   ],
   
-  # GhatGPT will collect this function tool from out app, and then this tool is going to be used to
+  # GhatGPT will collect this function tool from our app, and then this tool is going to be used to
   # answer the question.
 
   # BTW, we are not going to build this object manually, instead we will depend upon LangChain.
@@ -67,19 +64,6 @@ Our App [Requesting]
   # description objects (Serialized) below.
   # Then, this `tool` serialized definition will be sent to ChatGPT as a part of `User Prompt`
   # or questions. In this file we are using User Prompt below to send this serialized tool to ChatGPT
-
-  {
-      "name": "execute_a_query",
-      "description": "Run a sql query",
-      "parameter" : {
-        "type": "object",
-        "properties": {
-          "query": {
-            "type": "string",
-        },
-      },
-    },
-  },
 
   functions = [
     # serialized object from `tool` in our app
@@ -107,6 +91,7 @@ ChatGPT [Responding]
     "function_call: {
       "name": "run_query",
       "arguments": {
+        # ChatGPT is sending back the query to our app.
         # We will use this query in our app function.
         "query": "SELECT COUNT(*) FROM orders'"
       }
@@ -139,31 +124,77 @@ from langchain.prompts import (
   HumanMessagePromptTemplate,
   MessagesPlaceholder,
 )
-from langchain.agents import OpenAIFunctionsAgent, AgentExecutor
+from langchain.agents import OpenAIFunctionsAgent, AgentExecutor, initialize_agent, AgentType
 from dotenv import load_dotenv
+
+# folder.file 
 from tools.sql import run_query_tool
 
+
 load_dotenv()
+
+
+# Using chatting way from ChatGPT (OpenAI)
 chat = ChatOpenAI()
 
+
+# Using LangChain's ChatPrompt
 prompt = ChatPromptTemplate(
   messages=[
     # "{}" is going to be assumed input variable.
     HumanMessagePromptTemplate.from_template("{input}"),
     # Next week!!! review Human MessagePrompt and MessagePlaceHolder ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     # taking in it input variable and then explode or expand into a new list of messages
-    MessagesPlaceholder(variable_name="agent_scratchpad")
+    
+    # It looks for a input variable with the give name, `agent-scratchpad`
+    # then it is going to find some data assigned to this variable name,
+    # and it is going to explode to some greater number of messages.
+    # It main goal is to keep track of the conversation with ChatGPT
+    # We can think of `agent_scratchpad` as a simplified form of memory.
+
+    # We must use `agent_scratchpad` for `agent` using tool
+    # Then LangChain <--> ChatGPT can memorize and keep track of conversations.
+    
+    # """
+    #   User's first message
+    #   -------------------------
+    #   HumanMessage
+    #   -------------------------
+
+    #   From user's second message
+    #   -------------------------
+    #   New HumanMessage
+    #   Assistant Message from ChatGPT's first response
+    #   Function Message from ChatGPT's first response
+    #   -------------------------
+    # """
+    MessagesPlaceholder(variable_name="agent_scratchpad"),
   ]
 )
 
+
+# We can add different tools.
 tools = [run_query_tool]
 
+
+# `agent` is almost identical with Chain which has input variable, memory, prompts, etc.
+# Only different thing is to accept `tools`
+# and know how to use `tools` by converting tools (function) to JSON function description
+# which ChatGPT expects to receive
 agent = OpenAIFunctionsAgent(
+  # Target AI (OpenAI ChatGPT)
   llm=chat,
+  # LangChain Prompt
   prompt=prompt,
+  # Tools for AI (chat GPT)
   tools=tools
 )
 
+
+# 2)
+# `agent executor` takes an agent and runs the agent over and over
+# until the `response` is not a function call.
+# We can simply think it is a fancy while loop.
 agent_executor = AgentExecutor(
   agent=agent,
   # We can see some output
@@ -171,4 +202,40 @@ agent_executor = AgentExecutor(
   tools=tools,
 )
 
-agent_executor("How many users are in the database?")
+# 1) FYI, it is almost identical with what we wrote
+# executor = initialize_agent(
+#   llm=chat,
+#   tools=tools,
+#   # It creates agent type automatically for us
+#   # which means we do not need to manually build `agent` above.
+#   agent=AgentType.OPENAI_FUNCTIONS,
+#   verbose=True,
+# )
+
+# ChatGPT assumes there is a `User` table automatically.
+# agent_executor("How many users are in the database?")
+
+# ChatGPT assuming `addresses` can be in User table but in reality it is not.
+# There are many tables containing joint tables and columns. We need to provide this info
+# to ChatGPT. 
+
+"""
+  [Step One] It is not going to fix a very simple query issue.
+
+  1. Takes ChatGPT's first `query`
+  2. Generates `OperationError` no such a column
+  3. Send the error to ChatGPT to try again with the different query
+  4. Take the second query and send the result to ChatGPT.
+
+  It can be run in a query function in our app by using try except in sql.
+
+  def run_sqlite_query(query):
+    c = conn.cursor()
+  try:
+    c.execute(query)
+    return c.fetchall()
+  except sqlite3.OperationalError as err:
+    return f"The following error occurred: {err}"
+"""
+
+agent_executor("How many users did provide addresses?")

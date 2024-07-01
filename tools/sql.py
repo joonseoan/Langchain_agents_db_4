@@ -2,7 +2,7 @@ import sqlite3
 from langchain.tools import Tool
 
 # connect db
-conn = sqlite3.connect("dg.sqlite")
+conn = sqlite3.connect("db.sqlite")
 
 # Step 1)
 # In our app, we are sending off this initial request
@@ -23,7 +23,7 @@ conn = sqlite3.connect("dg.sqlite")
 """
   messages = [
     {"role": "user", "content":"How many open orders are there?"}
-  ]
+  ],
   # LangChain converts `Tool` in our app in the json format (serialized)
   # Then, ChatGPT will use this `functions` as a tool to answer the question.
   functions = [
@@ -63,7 +63,7 @@ conn = sqlite3.connect("dg.sqlite")
 # Our app
 """
   # Will take query from ChatGPT above
-  # and then run  `run_query` function and then return the result
+  # and then run `run_query` function and then return the result
   # Then, we are going to get the result and send it follow-up response or follow-up chatGPT
   # Then the ChatGPT will come up with this result to us.
   def run_query(query):
@@ -73,8 +73,12 @@ conn = sqlite3.connect("dg.sqlite")
 # STEP 1
 def run_sqlite_query(query):
   c = conn.cursor()
-  c.execute(query)
-  return c.fetchall()
+  try:
+    c.execute(query)
+    return c.fetchall()
+  except sqlite3.OperationalError as err:
+    return f"The following error occurred: {err}"
+
 
 run_query_tool = Tool.from_function(
   # No space in string please
