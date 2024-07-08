@@ -80,9 +80,22 @@ def run_sqlite_query(query):
     return f"The following error occurred: {err}"
 
 
+# Adding a list of entire tables in the database for SystemMessage
+def list_tables():
+  c = conn.cursor()
+  # [IMPORTANT]
+  # It retrieve the names of all tables in an SQLite database. 
+  c.execute("SELECT name FROM sqlite_master WHERE type='table';")
+  # returns a list of table names in tuple
+  rows = c.fetchall()
+  print('Unprocessed row:', rows) # ChatGPT count ot understand
+  return "\n".join(row[0] for row in rows if row[0] is not None)
+
+
 run_query_tool = Tool.from_function(
   # No space in string please
   # This name is provided to ChatGPT
+  # Tool name
   name="run_sqlite_query",
   # This description is used by ChatGPT to decide when
   # to run the tool. We want to be little bit simultaneously concise
@@ -90,3 +103,44 @@ run_query_tool = Tool.from_function(
   description="Run a sqlite query.",
   func=run_sqlite_query,
 )
+
+
+# It is an additional tools to give the description of columns in the given table.
+def describe_tables(table_names):
+  c = conn.cursor()
+  # 'tableName1', 'tableName2', 'tableName3', ......
+  tables = ', '.join("'" + table + "'" for table in table_names)
+
+  # It returns SQL statements used to create 'tableName1', 'tableName2', 'tableName3'.
+  # These contain column information. The each value is wrapped in a tuple.
+  """
+  CREATE TABLE tableName1 (
+    column1 datatype,
+    column2 datatype,
+    ...
+  );
+
+  CREATE TABLE tableName2 (
+      column1 datatype,
+      column2 datatype,
+      ...
+  );
+
+  CREATE TABLE tableName3 (
+      column1 datatype,
+      column2 datatype,
+      ...
+  );
+  """
+  rows = c.execute(f"SELECT sql FROM sqlite_master WHERE type='table' AND name IN ({tables});")
+  return '\n'.join(row[0] for row in rows if row is not None)
+
+
+# Additional tool
+describe_tables_tool = Tool.from_function(
+  # Tool name
+  name="describe_tables",
+  description="Given a list of table names, returns the schema of those tables",
+  func=describe_tables,
+)
+

@@ -23,7 +23,7 @@ Therefore, for ChatGPT, it developed the advanced model with JSON schema.
 
 You have access to following tools:
 
-- run_query: runs a sqlite query and returns the result.
+- run_sqlite_query: runs a sqlite query and returns the result.
 Accepts an argument of a sql query as a string
 
 to use a tool always respond with the following format:
@@ -57,7 +57,7 @@ Our App [Requesting]
   tool = Tool.from_function(
     name="execute_a_query",
     description="run a sqlite query",
-    func=run_query
+    func=run_sqlite_query
   )
   
   # Behind this scene, LangChain automatically convert this `tool` above to this kind of function 
@@ -68,7 +68,7 @@ Our App [Requesting]
   functions = [
     # serialized object from `tool` in our app
     {
-      "name": "run_query",
+      "name": "run_sqlite_query",
       "description": "Run a sql query. Returns the result",
       "parameter" : {         ----------->      These arguments are described using JSON schema (transform.tools/json-to-json-schema)
         "type": "object",
@@ -89,7 +89,7 @@ ChatGPT [Responding]
   "message": {
     "role": "assistant",
     "function_call: {
-      "name": "run_query",
+      "name": "run_sqlite_query",
       "arguments": {
         # ChatGPT is sending back the query to our app.
         # We will use this query in our app function.
@@ -105,7 +105,7 @@ Our App will have the answer
     {
       "role": "assistant",
       "function_call": {
-        "name": "run_query",
+        "name": "run_sqlite_query",
         "arguments": {
           "query": "SELECT COUNT(*) FROM orders;"
         }
@@ -124,11 +124,16 @@ from langchain.prompts import (
   HumanMessagePromptTemplate,
   MessagesPlaceholder,
 )
+
+# `SystemMessage` class allows us to make of plain and simple system message
+# that does not use any input variable, and any templates
+from langchain.schema import SystemMessage
+
 from langchain.agents import OpenAIFunctionsAgent, AgentExecutor, initialize_agent, AgentType
 from dotenv import load_dotenv
 
 # folder.file 
-from tools.sql import run_query_tool
+from tools.sql import run_query_tool, list_tables, describe_tables_tool
 
 
 load_dotenv()
@@ -138,18 +143,38 @@ load_dotenv()
 chat = ChatOpenAI()
 
 
+tables = list_tables()
+print(tables)  # We should get tuples containing a list of tables
+
+
 # Using LangChain's ChatPrompt
 prompt = ChatPromptTemplate(
   messages=[
+    # Since we use `SystemMessage`, we are going to put in table name list.
+
+    # [IMPORTANT] ChatGPT normally has an assumption. For instance, `users` table
+    # has all information about user. (Actually, user has foreign key for address)
+    # To prevent this assumption, we need to add the command description like "Do not assumption"
+    # and to give the function name "describe_tables" that retrieves table information to be used.
+    SystemMessage(content=(
+        "You can access to a SQLite database tables. \n"
+        f"The database has tables: \n{tables}."
+        "Please, do not make any pre assumptions about what tables exist "
+        "or what columns exist. Instead, use `describe_tables` function"
+      )),
     # "{}" is going to be assumed input variable.
     HumanMessagePromptTemplate.from_template("{input}"),
-    # Next week!!! review Human MessagePrompt and MessagePlaceHolder ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    # taking in it input variable and then explode or expand into a new list of messages
+
+    # Next week!!! review HumanMessagePrompt and MessagePlaceHolder ^^^^^^^
+
+    # MessagePlaceHolder takes in it input variable and then explode or expand into 
+    # a new list of messages
     
-    # It looks for a input variable with the give name, `agent-scratchpad`
+    # It looks for a input variable with the given name, `agent-scratchpad`
     # then it is going to find some data assigned to this variable name,
     # and it is going to explode to some greater number of messages.
-    # It main goal is to keep track of the conversation with ChatGPT
+
+    # Its main goal is to keep track of the conversation with ChatGPT
     # We can think of `agent_scratchpad` as a simplified form of memory.
 
     # We must use `agent_scratchpad` for `agent` using tool
@@ -174,7 +199,8 @@ prompt = ChatPromptTemplate(
 
 
 # We can add different tools.
-tools = [run_query_tool]
+# `describe_tables_tools` that gives table statement information that has columns.
+tools = [run_query_tool, describe_tables_tool]
 
 
 # `agent` is almost identical with Chain which has input variable, memory, prompts, etc.
@@ -202,30 +228,32 @@ agent_executor = AgentExecutor(
   tools=tools,
 )
 
+
 # 1) FYI, it is almost identical with what we wrote
 # executor = initialize_agent(
 #   llm=chat,
 #   tools=tools,
-#   # It creates agent type automatically for us
+#   # It creates default agent type automatically for us
 #   # which means we do not need to manually build `agent` above.
 #   agent=AgentType.OPENAI_FUNCTIONS,
 #   verbose=True,
 # )
 
+
+# [Table setup]
 # ChatGPT assumes there is a `User` table automatically.
 # agent_executor("How many users are in the database?")
 
 # ChatGPT assuming `addresses` can be in User table but in reality it is not.
-# There are many tables containing joint tables and columns. We need to provide this info
-# to ChatGPT. 
+# There are many tables containing joint tables and columns.
+# We need to provide this info to ChatGPT. 
+
 
 """
   [Step One] It is not going to fix a very simple query issue.
 
   1. Takes ChatGPT's first `query`
   2. Generates `OperationError` no such a column
-  3. Send the error to ChatGPT to try again with the different query
-  4. Take the second query and send the result to ChatGPT.
 
   It can be run in a query function in our app by using try except in sql.
 
@@ -236,6 +264,33 @@ agent_executor = AgentExecutor(
     return c.fetchall()
   except sqlite3.OperationalError as err:
     return f"The following error occurred: {err}"
+
+  3. Send the error to ChatGPT to try again with the different query
+
+  We are going to add `SystemMessage` and an additional `Tool`
+  -------------------------------------------------------------------------------------------
+  # BTW, we will not send the all schemas. We just need to send all table names to be simple
+  # in the `SystemMessage` in the description. (Please, find `SystemMessage` above.)
+
+  SystemMessage:
+    You are an AI that can access a sqlite database. The available tables in the database
+    are `users`, `orders`, `products`, ....  
+  -------------------------------------------------------------------------------------------
+
+  -------------------------------------------------------------------------------------------
+  Tools:
+    - run_sqlite_query: call with a SQL query to run it (existing tool)
+
+      # This tool is going to allow ChatGPT to provide us with a list table's statement
+      # information. We are going to send back table name list that produces its description 
+      # of the columns of the tables.
+  
+    - describe_tables: Call with a list of tables and you will get description
+      of what columns that table contains (additional brand new tool)
+  -------------------------------------------------------------------------------------------
+
+  4. Take the second query and send the result to ChatGPT.
+
 """
 
 agent_executor("How many users did provide addresses?")
