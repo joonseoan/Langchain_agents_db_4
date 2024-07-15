@@ -130,10 +130,16 @@ from langchain.prompts import (
 from langchain.schema import SystemMessage
 
 from langchain.agents import OpenAIFunctionsAgent, AgentExecutor, initialize_agent, AgentType
+
+# For multiple `agent_executor`s to ask chaining question
+from langchain.memory import ConversationBufferMemory
+
+
 from dotenv import load_dotenv
 
 # folder.file 
 from tools.sql import run_query_tool, list_tables, describe_tables_tool
+from tools.report import write_report_tool
 
 
 load_dotenv()
@@ -162,6 +168,10 @@ prompt = ChatPromptTemplate(
         "Please, do not make any pre assumptions about what tables exist "
         "or what columns exist. Instead, use `describe_tables` function"
       )),
+    # For multiple and chaining `agent_executor`.
+    # It must be placed here before `HumanMessagePromptTemplate`,
+    MessagesPlaceholder(variable_name="chat_history"), 
+    
     # "{}" is going to be assumed input variable.
     HumanMessagePromptTemplate.from_template("{input}"),
 
@@ -198,9 +208,109 @@ prompt = ChatPromptTemplate(
 )
 
 
+"""
+[AgentExecutor]                                 [LangChain]                                                     [ChatGPT]    
+                                                messages = [                                                      
+                                                  {"role": "user", "content": "How many orders?"}
+                                                ],
+input = "How many orders are there?" ---------> functions = [                                       ---------> 
+                                                  {
+                                                    "name": "execute_a_query",
+                                                    "description": "run a sql query",
+                                                    "parameters": {
+                                                      "type", "object",
+                                                      "properties": {
+                                                        "query": {
+                                                          "type": "string",
+                                                        }
+                                                      }
+                                                    }
+                                                  }  
+                                                ],
+
+
+
+ ***
+ The AI Message (no content)
+ will be stored "intermediate_steps"
+ which is a kind of memory that is 
+ set by `agent_scratchpad`.
+
+ This list is going to store kind of
+ bunch of intermediate ai messages until
+ until we get back a final answer from chatGPT
+
+ ***                                            *** 
+                                                  AI Message but it does not have content
+ [intermediate_steps]                             is called "Requesting Func".                     
+ AI Message (Requesting Func)                  
+ Function Message (After run Tool)              ***
+                                                {
+                                                  "message": {
+                                                    "role": "assistant",
+                                                    "function_call": {
+                                      <------------ "name": "execute_a_query"                         <-------------
+                                                        "arguments": {
+                                                          "query": "SELECT COUNT(*) FROM orders"
+                                                        }
+                                                    }
+                                                  }                                                
+                                                }                                                  
+
+
+                                                    messages = [
+                                                      HumanMessagePromptTemplate.from_template("{input}"),
+                                                      AIMessageForFunction, (from AI Message requesting function) prev AIMessage with requesting func
+                                                      FunctionMessage (Function Message)  : 1500 orders
+                                                    ],
+After Function Message                ------------> # Functions are sent too
+
+
+
+[intermediate_steps]                                                  
+ AI Message (Requesting Func)                  
+ Function Message (After run Tool)    <------------- {                                                <----------------                       
+ AI Message (with Content)
+ *** Unfortunately these                                 "message": {
+ intermediate_steps are deleted                          "role": "assistant",
+ just after receiving the final answer                   # Final AI Message
+ with content                                            "content": "There are 1500 orders"
+                                                        }
+                                                      }
+
+So `MessagesPlaceholder(variable_name="agent_scratchpad"),` is not true memory
+Then, we need to use additional memory, `ConversationBufferMemory`.
+
+AI Message (requesting functions) cannot be stored in memory.
+However, the first HumanMessage and the final AI Message (with content) are stored in memory.
+
+[memory]
+HumanMessage
+AI Message (with content)
+
+Then we can chaining the questions!!!
+"""
+
+
+# For multiple `agent_executor` questions
+memory =ConversationBufferMemory(
+  memory_key='chat_history',
+  # make sure it returns the memory object
+  # It means return or give us back the list of messages
+  # as message objects as opposed to a bunch of strings.
+  # We would use that list strings if we were using a completion-based language model.
+  # We are using ChatGPT here, which is message-based.
+  return_messages=True,
+)
+
+
 # We can add different tools.
 # `describe_tables_tools` that gives table statement information that has columns.
-tools = [run_query_tool, describe_tables_tool]
+tools = [
+  run_query_tool,
+  describe_tables_tool,
+  write_report_tool,
+]
 
 
 # `agent` is almost identical with Chain which has input variable, memory, prompts, etc.
@@ -226,6 +336,8 @@ agent_executor = AgentExecutor(
   # We can see some output
   verbose=True,
   tools=tools,
+  # For the multiple and chaining `agent_executor`
+  memory=memory,
 )
 
 
@@ -293,4 +405,22 @@ agent_executor = AgentExecutor(
 
 """
 
-agent_executor("How many users did provide addresses?")
+# Next Sunday Lecture 61 again!!!!
+# 3) Chaining question with memory
+# `MessagePlaceholder`set above does not work with `agent`.
+agent_executor(
+  "How many orders are there? Write the results to an html report."
+)
+
+
+agent_executor(
+  "Repeat the exact same process for users and also report it."
+)
+
+
+# 2) With report
+# agent_executor("Please summarize the top 5 most popular products. Write the results to a report file.")
+
+
+# 1) Basic
+# agent_executor("How many users did provide addresses?")

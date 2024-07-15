@@ -1,4 +1,17 @@
 import sqlite3
+
+# Better Description for Tool Arguments
+# `pydantic` allows us to annotate different classes inside of python class
+# and to more clearly describe what kind of data we expect that class receives as attribute
+
+# `BaseModel` class is what adds on that extra little bit of behavior. It allows pydantic to share
+# some of type information with rest of our program when our program is actually executed
+from pydantic.v1 import BaseModel
+
+# Helping type definition in python
+# `List` is list type
+from typing import List
+
 from langchain.tools import Tool
 
 # connect db
@@ -84,12 +97,18 @@ def run_sqlite_query(query):
 def list_tables():
   c = conn.cursor()
   # [IMPORTANT]
-  # It retrieve the names of all tables in an SQLite database. 
+  # It retrieves the names of all tables in an SQLite database. 
   c.execute("SELECT name FROM sqlite_master WHERE type='table';")
   # returns a list of table names in tuple
   rows = c.fetchall()
-  print('Unprocessed row:', rows) # ChatGPT count ot understand
+  print('Unprocessed row:', rows) # ChatGPT count to understand
   return "\n".join(row[0] for row in rows if row[0] is not None)
+
+
+# The way to clearly define argument (query) in the func.
+# to make chatGPT understand better about argument from LangChain
+class RunQueryArgsSchema(BaseModel):
+  query: str
 
 
 run_query_tool = Tool.from_function(
@@ -102,6 +121,8 @@ run_query_tool = Tool.from_function(
   # and tell specifically when to use a tool
   description="Run a sqlite query.",
   func=run_sqlite_query,
+  # instead of __arg1 (obscure argument name), it shows `query` as string
+  args_schema=RunQueryArgsSchema,
 )
 
 
@@ -136,11 +157,17 @@ def describe_tables(table_names):
   return '\n'.join(row[0] for row in rows if row is not None)
 
 
+# The way to clearly define argument (table_names) in the func.
+# to make chatGPT understand better about argument from LangChain
+class DescribeTablesArgsSchema(BaseModel):
+  table_names: List[str] 
+
+
 # Additional tool
 describe_tables_tool = Tool.from_function(
   # Tool name
   name="describe_tables",
   description="Given a list of table names, returns the schema of those tables",
   func=describe_tables,
+  args_schema=DescribeTablesArgsSchema,
 )
-
