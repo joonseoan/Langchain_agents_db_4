@@ -140,13 +140,17 @@ from dotenv import load_dotenv
 # folder.file 
 from tools.sql import run_query_tool, list_tables, describe_tables_tool
 from tools.report import write_report_tool
+from handlers.chat_model_start_handler import ChatModelStartHandler
 
 
 load_dotenv()
 
-
+# for logs to be used instead of 'verbose=True'
+handler = ChatModelStartHandler()
 # Using chatting way from ChatGPT (OpenAI)
-chat = ChatOpenAI()
+chat = ChatOpenAI(
+  callbacks=[handler]
+)
 
 
 tables = list_tables()
@@ -170,6 +174,7 @@ prompt = ChatPromptTemplate(
       )),
     # For multiple and chaining `agent_executor`.
     # It must be placed here before `HumanMessagePromptTemplate`,
+    # to be a kind of building the memory based environment for the next HumanMessage
     MessagesPlaceholder(variable_name="chat_history"), 
     
     # "{}" is going to be assumed input variable.
@@ -208,12 +213,14 @@ prompt = ChatPromptTemplate(
 )
 
 
+
 """
 [AgentExecutor]                                 [LangChain]                                                     [ChatGPT]    
+                                                /* takes human message */
                                                 messages = [                                                      
-                                                  {"role": "user", "content": "How many orders?"}
+                                                  {"role": "user", "content": "How many orders are there?"}
                                                 ],
-input = "How many orders are there?" ---------> functions = [                                       ---------> 
+input = "How many orders are there?" ---------> functions = [                                          ---------> 
                                                   {
                                                     "name": "execute_a_query",
                                                     "description": "run a sql query",
@@ -232,24 +239,24 @@ input = "How many orders are there?" ---------> functions = [                   
 
  ***
  The AI Message (no content)
- will be stored "intermediate_steps"
+ will be stored "intermediate_steps" in the "intermediate_step_list"
  which is a kind of memory that is 
- set by `agent_scratchpad`.
+ set by `agent_scratchpad` in MessagesPlaceholder(variable_name="agent_scratchpad")
 
- This list is going to store kind of
- bunch of intermediate ai messages until
- until we get back a final answer from chatGPT
+ This "intermediate_step_list" is going to store kind of
+ bunch of `intermediate step` containing AI messages
+ until we get back a final answer, "content" from chatGPT
 
  ***                                            *** 
-                                                  AI Message but it does not have content
- [intermediate_steps]                             is called "Requesting Func".                     
- AI Message (Requesting Func)                  
- Function Message (After run Tool)              ***
+                                                  AI Message but it does not have the result content.
+ [intermediate_steps]                             It is a AI Message that is "Requesting a function".                     
+ AI Message (including Requesting Func)           with "function_call" property.
+ Function Message (After run Tool, function call)***
                                                 {
                                                   "message": {
                                                     "role": "assistant",
                                                     "function_call": {
-                                      <------------ "name": "execute_a_query"                         <-------------
+                                      <------------   "name": "execute_a_query"                         <-------------
                                                         "arguments": {
                                                           "query": "SELECT COUNT(*) FROM orders"
                                                         }
@@ -260,6 +267,8 @@ input = "How many orders are there?" ---------> functions = [                   
 
                                                     messages = [
                                                       HumanMessagePromptTemplate.from_template("{input}"),
+                                                      # It was `MessagesPlaceholder(variable_name="agent_scratched")` but in 
+                                                      # this agent executor, it is replaced with `AIMessageForFunction` and `FunctionMessage` that was run in 'our app'.
                                                       AIMessageForFunction, (from AI Message requesting function) prev AIMessage with requesting func
                                                       FunctionMessage (Function Message)  : 1500 orders
                                                     ],
@@ -274,18 +283,17 @@ After Function Message                ------------> # Functions are sent too
  *** Unfortunately these                                 "message": {
  intermediate_steps are deleted                          "role": "assistant",
  just after receiving the final answer                   # Final AI Message
- with content                                            "content": "There are 1500 orders"
-                                                        }
-                                                      }
+ AI Message including "content"                          "content": "There are 1500 orders"
+ This final AI Message only is saved in memory.                                                       }
+ for the next `agent_executor`                       }
 
-So `MessagesPlaceholder(variable_name="agent_scratchpad"),` is not true memory
 Then, we need to use additional memory, `ConversationBufferMemory`.
 
 AI Message (requesting functions) cannot be stored in memory.
 However, the first HumanMessage and the final AI Message (with content) are stored in memory.
 
 [memory]
-HumanMessage
+HumanMessagePromptTemplate.from_template("{input}"),
 AI Message (with content)
 
 Then we can chaining the questions!!!
@@ -333,8 +341,11 @@ agent = OpenAIFunctionsAgent(
 # We can simply think it is a fancy while loop.
 agent_executor = AgentExecutor(
   agent=agent,
-  # We can see some output
-  verbose=True,
+  # Since we use handler, `chat_model_start_handler`
+  # we do not need to use verbose=True
+
+  # We can see some output in terminal.
+  # verbose=True,
   tools=tools,
   # For the multiple and chaining `agent_executor`
   memory=memory,
@@ -405,7 +416,7 @@ agent_executor = AgentExecutor(
 
 """
 
-# Next Sunday Lecture 61 again!!!!
+
 # 3) Chaining question with memory
 # `MessagePlaceholder`set above does not work with `agent`.
 agent_executor(
@@ -414,7 +425,7 @@ agent_executor(
 
 
 agent_executor(
-  "Repeat the exact same process for users and also report it."
+  "Repeat the exact same process for users and write the results to an html report"
 )
 
 
