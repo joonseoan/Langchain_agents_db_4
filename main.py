@@ -168,7 +168,7 @@ prompt = ChatPromptTemplate(
     # and to give the function name "describe_tables" that retrieves table information to be used.
     SystemMessage(content=(
         "You can access to a SQLite database tables. \n"
-        f"The database has tables: \n{tables}."
+        f"The database has tables: \n{tables}. \n"
         "Please, do not make any pre assumptions about what tables exist "
         "or what columns exist. Instead, use `describe_tables` function"
       )),
