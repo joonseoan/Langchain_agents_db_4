@@ -16,6 +16,7 @@ to answer the question.
 In other words, the app is to make ChatGPT have the DB environment instead of context like pdf and text file.
 """
 
+
 """
 [Prompt] - The text based request (as described below) works for all AI models.
 However, sometimes it does respond with incorrect JSON format particularly in ChatGPT.
@@ -24,9 +25,9 @@ Therefore, for ChatGPT, it developed the advanced model with JSON schema.
 You have access to following tools:
 
 - run_sqlite_query: runs a sqlite query and returns the result.
-Accepts an argument of a sql query as a string
+Accepts an `argument` of a sql query as a string, for instance.
 
-to use a tool always respond with the following format:
+To use a tool always respond with the following format:
 
 {
   "name": <name of tool to use>, # typ of db
@@ -35,6 +36,7 @@ to use a tool always respond with the following format:
 
 User question: how many open orders do we have?
 """
+
 
 """
 [Requesting and Responding] - advanced model for chatGPT with JSON schema.
@@ -118,6 +120,7 @@ Our App will have the answer
   ]
 """
 
+
 from langchain.chat_models import ChatOpenAI
 from langchain.prompts import (
   ChatPromptTemplate,
@@ -134,27 +137,32 @@ from langchain.agents import OpenAIFunctionsAgent, AgentExecutor, initialize_age
 # For multiple `agent_executor`s to ask chaining question
 from langchain.memory import ConversationBufferMemory
 
-
 from dotenv import load_dotenv
 
-# folder.file 
+# For Tools 
 from tools.sql import run_query_tool, list_tables, describe_tables_tool
 from tools.report import write_report_tool
+
+# For logs to be used instead of 'verbose=True'
 from handlers.chat_model_start_handler import ChatModelStartHandler
 
 
 load_dotenv()
 
-# for logs to be used instead of 'verbose=True'
+
+# For logs - Not beautify
 handler = ChatModelStartHandler()
-# Using chatting way from ChatGPT (OpenAI)
+
+
+# Using chatting way from ChatGPT (OpenAI) - Beautifying
 chat = ChatOpenAI(
   callbacks=[handler]
 )
 
 
+# List up all tables from `db.sqlite`
 tables = list_tables()
-print(tables)  # We should get tuples containing a list of tables
+print('tables: ', tables)  # We should get tuples containing a list of tables
 
 
 # Using LangChain's ChatPrompt
@@ -165,7 +173,7 @@ prompt = ChatPromptTemplate(
     # [IMPORTANT] ChatGPT normally has an assumption. For instance, `users` table
     # has all information about user. (Actually, user has foreign key for address)
     # To prevent this assumption, we need to add the command description like "Do not assumption"
-    # and to give the function name "describe_tables" that retrieves table information to be used.
+    # and to give the function name "describe_tables" that retrieves table information containing columns to be used.
     SystemMessage(content=(
         "You can access to a SQLite database tables. \n"
         f"The database has tables: \n{tables}. \n"
@@ -175,15 +183,12 @@ prompt = ChatPromptTemplate(
     # For multiple and chaining `agent_executor`.
     # It must be placed here before `HumanMessagePromptTemplate`,
     # to be a kind of building the memory based environment for the next HumanMessage
+    # MessagePlaceHolder takes in it input variable and then explode or expand into 
+    # a new list of messages
     MessagesPlaceholder(variable_name="chat_history"), 
     
     # "{}" is going to be assumed input variable.
     HumanMessagePromptTemplate.from_template("{input}"),
-
-    # Next week!!! review HumanMessagePrompt and MessagePlaceHolder ^^^^^^^
-
-    # MessagePlaceHolder takes in it input variable and then explode or expand into 
-    # a new list of messages
     
     # It looks for a input variable with the given name, `agent-scratchpad`
     # then it is going to find some data assigned to this variable name,
@@ -212,6 +217,8 @@ prompt = ChatPromptTemplate(
   ]
 )
 
+
+# Next week!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!1111
 
 
 """

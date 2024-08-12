@@ -93,18 +93,6 @@ def run_sqlite_query(query):
     return f"The following error occurred: {err}"
 
 
-# Adding a list of entire tables in the database for SystemMessage
-def list_tables():
-  c = conn.cursor()
-  # [IMPORTANT]
-  # It retrieves the names of all tables in an SQLite database. 
-  c.execute("SELECT name FROM sqlite_master WHERE type='table';")
-  # returns a list of table names in tuple
-  rows = c.fetchall()
-  print('Unprocessed row:', rows) # ChatGPT count to understand
-  return "\n".join(row[0] for row in rows if row[0] is not None)
-
-
 # The way to clearly define argument (query) in the func.
 # to make chatGPT understand better about argument from LangChain
 class RunQueryArgsSchema(BaseModel):
@@ -126,11 +114,24 @@ run_query_tool = Tool.from_function(
 )
 
 
+# Adding a list of entire tables in the database for SystemMessage
+def list_tables():
+  c = conn.cursor()
+  # [IMPORTANT]
+  # It retrieves the names of all tables in an SQLite database. 
+  c.execute("SELECT name FROM sqlite_master WHERE type='table';")
+  # returns a list of table names in tuple
+  rows = c.fetchall()
+  print('Unprocessed row:', rows) # ChatGPT count to understand
+  return "\n".join(row[0] for row in rows if row[0] is not None)
+
+
 # It is an additional tools to give the description of columns in the given table.
 def describe_tables(table_names):
   c = conn.cursor()
   # 'tableName1', 'tableName2', 'tableName3', ......
   tables = ', '.join("'" + table + "'" for table in table_names)
+
 
   # It returns SQL statements used to create 'tableName1', 'tableName2', 'tableName3'.
   # These contain column information. The each value is wrapped in a tuple.

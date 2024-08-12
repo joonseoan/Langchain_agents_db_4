@@ -20,6 +20,8 @@ def boxen_print(*args, **kwargs):
 # boxen_print("abc", "def", title="Human", color="red")
 
 
+# Next Friday. Please understand the log and order of process.
+
 class ChatModelStartHandler(BaseCallbackHandler):
   """
     `messages` parameter: it is a list of a list like
