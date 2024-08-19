@@ -175,11 +175,11 @@ prompt = ChatPromptTemplate(
     # To prevent this assumption, we need to add the command description like "Do not assumption"
     # and to give the function name "describe_tables" that retrieves table information containing columns to be used.
     SystemMessage(content=(
-        "You can access to a SQLite database tables. \n"
-        f"The database has tables: \n{tables}. \n"
-        "Please, do not make any pre assumptions about what tables exist "
-        "or what columns exist. Instead, use `describe_tables` function"
-      )),
+      "You can access to a SQLite database tables. \n"
+      f"The database has tables: \n{tables}. \n"
+      "Please, do not make any pre assumptions about what tables exist "
+      "or what columns exist. Instead, use `describe_tables` function"
+    )),
     # For multiple and chaining `agent_executor`.
     # It must be placed here before `HumanMessagePromptTemplate`,
     # to be a kind of building the memory based environment for the next HumanMessage
@@ -343,7 +343,7 @@ agent = OpenAIFunctionsAgent(
 
 
 # 2)
-# `agent executor` takes an agent and runs the agent over and over
+# `agent executor` takes an agent and runs `agent` over and over
 # until the `response` is not a function call.
 # We can simply think it is a fancy while loop.
 agent_executor = AgentExecutor(
